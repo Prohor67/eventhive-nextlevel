@@ -1,194 +1,174 @@
-# 🎉 EventHive — Event & Ticket Booking API
+# EventHive API
 
-> ⚗️ **Project SENKU** · built step by step, verified at every stage. *Ten billion percent operational.*
-> Crafted by **Md. Sybeen Abrar Prohor**
+Backend for an event and ticket booking platform. Organizers can create and manage events, and users can search events, book tickets and cancel their bookings. Seat counts and ticket prices are handled automatically.
 
-EventHive is a modular backend for community events. Organizers publish and manage events with seat-count inventory, and attendees browse, search, book and cancel tickets. Prices are calculated automatically and seats are protected against overbooking.
+Built for Next Level Software Development, Mission 02 (Assignment 2).
 
-| | |
-|---|---|
-| 🌐 **Live API** | `https://<your-service>.onrender.com` ← *replace after deploying* |
-| 🎥 **Interview video** | `<paste your video link here>` |
-| 🗄️ **Database** | PostgreSQL on NeonDB |
-| 📦 **Base path** | `/api/v1` |
+- **Live URL:** [URL](https://eventhive-senku.onrender.com/)
+- **GitHub:** [Repo](https://github.com/Prohor67/eventhive-nextlevel) 
+- **Interview video:** [Video](https://youtu.be/gFdJVpCKiXM?si=RcRlIZw1wgc36IEI)
 
----
+## Tech stack
 
-## 🧪 Tech Stack
+- Node.js 22 + TypeScript (strict mode)
+- Express 5
+- PostgreSQL (NeonDB) with the `pg` driver. Raw SQL with parameterized queries, no ORM.
+- bcrypt for password hashing
+- jsonwebtoken for auth
+- Zod for request validation
+- Deployed on Render
 
-| Layer | Choice |
-|---|---|
-| Runtime | Node.js 22 LTS |
-| Language | TypeScript (`strict: true`) |
-| Framework | Express 5 |
-| Database | PostgreSQL via native `pg` Pool, **raw parameterized SQL only (no ORM)** |
-| Auth | `jsonwebtoken` (JWT) + `bcrypt` (10 salt rounds, clamped to 8–12) |
-| Validation | Zod, through custom `validateBody` middleware |
-| Errors | Centralized error middleware with a custom `AppError` class |
+## Project structure
 
-## 🏗️ Architecture
-
-Feature-based modules, layered **route → controller → service → repository**.
+I used a modular structure where each feature has its own folder with route, controller, service and repository files.
 
 ```
-├── README.md
-├── package.json
-├── tsconfig.json
-├── render.yaml                 # one-click Render blueprint
-├── .env.example
-├── database/
-│   └── schema.sql              # same SQL the server runs on boot
-└── src/
-    ├── app.ts                  # Express assembly
-    ├── server.ts               # boot: DB check → schema → listen
-    ├── config/
-    │   ├── db.ts               # pg Pool + withTransaction()
-    │   └── env.ts              # validated environment variables
-    ├── db/
-    │   ├── schema.ts           # tables, CHECK/UNIQUE/FK, updated_at triggers
-    │   └── init.ts             # idempotent schema bootstrap
-    ├── middleware/
-    │   ├── auth.middleware.ts  # JWT (Bearer or raw) + role guard
-    │   ├── validate.middleware.ts
-    │   └── error.middleware.ts
-    ├── types/
-    │   ├── auth.types.ts
-    │   └── express.d.ts        # adds req.user to Express' Request
-    ├── utils/
-    │   ├── AppError.ts
-    │   ├── sendResponse.ts
-    │   ├── parseId.ts
-    │   ├── jwt.ts
-    │   └── senku.ts            # ⚗️ signature layer: banner, logger, header
-    └── modules/
-        ├── auth/     (route · controller · service · repository · validation · interface)
-        ├── event/    (route · controller · service · repository · validation · interface)
-        └── booking/  (route · controller · service · repository · validation · interface)
+src/
+  app.ts
+  server.ts
+  config/       db.ts, env.ts
+  db/           schema.ts, init.ts
+  middleware/   auth, validation, error handler
+  types/        express.d.ts (adds req.user)
+  utils/        AppError, jwt, response helper
+  modules/
+    auth/
+    event/
+    booking/
+database/
+  schema.sql
 ```
 
-### Engineering notes
+## Running locally
 
-- **No SQL injection.** Every query uses `$1, $2, …` placeholders. The dynamic `PATCH /events/:id` builds its `SET` clause from a hard-coded column whitelist, and the values stay parameterized.
-- **No overbooking.** Booking, cancelling, updating and deleting run inside a transaction that locks the event row (`SELECT … FOR UPDATE`).
-- **Exact money math.** `total_price = price × tickets_booked` is computed inside PostgreSQL `NUMERIC`, so there is no floating-point drift.
-- **Integrity in the database too.** `CHECK` (roles, statuses, `total_seats > 0`, `0 ≤ available_seats ≤ total_seats`, `price ≥ 0`), `UNIQUE(email)`, `NOT NULL`, and foreign keys with `ON DELETE CASCADE`.
-- **Automatic timestamps.** A `BEFORE UPDATE` trigger refreshes `updated_at` on every table.
-- **Self-migrating.** The schema is idempotent and applied on every boot, so a fresh Neon database works on the first deploy.
-
----
-
-## 🚀 Getting Started (local)
-
-**Prerequisites:** Node.js 22+, and a PostgreSQL database (local or Neon).
+You need Node.js 22+ and a PostgreSQL database. I used a free NeonDB project.
 
 ```bash
-git clone <your-repo-url> eventhive && cd eventhive
+git clone https://github.com/Prohor67/eventhive-nextlevel.git
+cd eventhive-nextlevel
 npm install
-cp .env.example .env          # then fill in the values
-npm run dev                   # starts with tsx watch on PORT (default 5000)
 ```
 
-Tables are created automatically on startup. To create them without starting the server, run `npm run db:init`, or paste `database/schema.sql` into the Neon SQL editor.
-
-| Script | Purpose |
-|---|---|
-| `npm run dev` | Development server with hot reload |
-| `npm run build` | Compile TypeScript into `dist/` |
-| `npm start` | Run the compiled server |
-| `npm run typecheck` | Strict type check, no emit |
-| `npm run db:init` | Apply the schema only |
-
-## 🔐 Environment Variables (`.env.example`)
+Create a `.env` file in the root (you can copy `.env.example`):
 
 ```env
 DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
-JWT_SECRET=replace-with-a-long-random-secret
+JWT_SECRET=your_jwt_secret
 JWT_EXPIRES_IN=7d
 PORT=5000
-BCRYPT_SALT_ROUNDS=10   # optional, clamped to 8–12
 ```
 
----
+Then start the server:
 
-## ☁️ Deployment (Render + NeonDB)
-
-**1. Database (NeonDB)**
-1. Create a project at [neon.tech](https://neon.tech).
-2. Copy the **connection string** (it ends with `?sslmode=require`). This is your `DATABASE_URL`.
-
-**2. Backend (Render)**
-1. Push this repo to GitHub.
-2. In Render, choose **New → Blueprint**, select the repo, and Render reads `render.yaml`.
-   *Or create it manually:* **New → Web Service**, Build `npm install && npm run build`, Start `npm start`.
-3. Set the environment variables: `DATABASE_URL` (from Neon) and `JWT_SECRET` (a long random string; the blueprint can generate one). Also set `JWT_EXPIRES_IN=7d`. Render sets `PORT` itself.
-4. Deploy. Open the service URL: `GET /` should return `"EventHive API is running. Ten billion percent operational."`
-5. Put that URL in the **Live API** row at the top of this README.
-
-> The Render free tier sleeps after inactivity, so the first request can take around 30–50 s.
-
----
-
-## 📚 API Reference
-
-**Base URL:** `https://<your-service>.onrender.com/api/v1`
-
-**Auth header for protected routes.** Both forms are accepted:
+```bash
+npm run dev
 ```
-Authorization: Bearer <JWT_TOKEN>
-Authorization: <JWT_TOKEN>
+
+The tables are created automatically when the server starts. If you want to create them manually, run `database/schema.sql` in your database.
+
+Other scripts:
+- `npm run build`: compile to `dist/`
+- `npm start`: run the compiled build
+
+## Database
+
+There are three tables: `users`, `events` and `bookings`.
+
+- `users.email` is unique, and `role` can only be `attendee` or `organizer`.
+- `events.total_seats` must be more than 0, and `available_seats` stays between 0 and `total_seats`.
+- `bookings.status` is either `confirmed` or `cancelled`.
+- `updated_at` is updated automatically by a trigger.
+- Deleting an event also deletes its cancelled bookings (cascade).
+
+## Authentication
+
+Login returns a JWT with `{ id, role }` in the payload. Protected routes need the token in the `Authorization` header. Both of these work:
+
 ```
-The JWT payload is `{ "id": <user id>, "role": "<role>" }`.
+Authorization: Bearer <token>
+Authorization: <token>
+```
 
-| # | Method | Endpoint | Access |
-|---|---|---|---|
-| 1 | POST | `/auth/signup` | Public |
-| 2 | POST | `/auth/login` | Public |
-| 3 | POST | `/events` | Organizer |
-| 4 | GET | `/events` · `/events?search=term` | Public |
-| 5 | GET | `/events/:id` | Public |
-| 6 | PATCH | `/events/:id` | Organizer (owner) |
-| 7 | DELETE | `/events/:id` | Organizer (owner) |
-| 8 | POST | `/bookings` | Attendee or organizer (not for their own event) |
-| 9 | GET | `/bookings` | Any authenticated user (own bookings) |
-| 10 | PATCH | `/bookings/:id/cancel` | Booking owner |
+- No token, or an invalid or expired token, gives `401`.
+- A valid token with the wrong role gives `403`.
 
-### Response envelopes
+## API Endpoints
+
+Base URL: `/api/v1`
+
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | /auth/signup | Public |
+| POST | /auth/login | Public |
+| POST | /events | Organizer |
+| GET | /events | Public |
+| GET | /events/:id | Public |
+| PATCH | /events/:id | Organizer (own event) |
+| DELETE | /events/:id | Organizer (own event) |
+| POST | /bookings | Attendee / Organizer |
+| GET | /bookings | Logged in user |
+| PATCH | /bookings/:id/cancel | Booking owner |
+
+All responses follow this format:
 
 ```json
-// success
-{ "success": true, "message": "Operation description", "data": {} }
-
-// error
-{ "success": false, "message": "Validation Error",
-  "errors": [{ "field": "tickets_booked", "message": "Must be at least 1" }] }
+{ "success": true, "message": "...", "data": {} }
 ```
-Business-rule errors return a clear `message`. The `errors` array is included only for field-level validation failures. Stack traces and raw SQL errors are never exposed.
 
----
+Errors:
 
-### 1. Register — `POST /api/v1/auth/signup`
-`role` is optional and defaults to `attendee`. Allowed values: `attendee`, `organizer`.
 ```json
-{ "name": "Sarah Connor", "email": "sarah@eventhive.com", "password": "securePassword123", "role": "organizer" }
+{
+  "success": false,
+  "message": "Validation Error",
+  "errors": [{ "field": "tickets_booked", "message": "Must be at least 1" }]
+}
 ```
-**201 Created**
+
+### 1. Signup
+
+`POST /api/v1/auth/signup`
+
+`role` is optional (default `attendee`).
+
+```json
+{
+  "name": "Sarah Connor",
+  "email": "sarah@eventhive.com",
+  "password": "securePassword123",
+  "role": "organizer"
+}
+```
+
+Response `201`:
+
 ```json
 {
   "success": true,
   "message": "User registered successfully",
   "data": {
-    "id": 1, "name": "Sarah Connor", "email": "sarah@eventhive.com", "role": "organizer",
-    "created_at": "2026-11-15T09:00:00.000Z", "updated_at": "2026-11-15T09:00:00.000Z"
+    "id": 1,
+    "name": "Sarah Connor",
+    "email": "sarah@eventhive.com",
+    "role": "organizer",
+    "created_at": "2026-11-15T09:00:00.000Z",
+    "updated_at": "2026-11-15T09:00:00.000Z"
   }
 }
 ```
-Errors: `400` validation · `409` email already registered
 
-### 2. Login — `POST /api/v1/auth/login`
+Errors: `400` invalid data, `409` email already exists
+
+### 2. Login
+
+`POST /api/v1/auth/login`
+
 ```json
 { "email": "sarah@eventhive.com", "password": "securePassword123" }
 ```
-**200 OK**
+
+Response `200`:
+
 ```json
 {
   "success": true,
@@ -199,10 +179,13 @@ Errors: `400` validation · `409` email already registered
   }
 }
 ```
-Errors: `400` validation · `401` `"Invalid email or password"` (the same message for a wrong email or a wrong password)
 
-### 3. Create Event — `POST /api/v1/events` 🔒 organizer
-`organizer_id` is taken from the token, never from the body. `available_seats` starts equal to `total_seats`.
+Errors: `400` invalid data, `401` wrong email or password
+
+### 3. Create event
+
+`POST /api/v1/events` (organizer only)
+
 ```json
 {
   "title": "TypeScript Advanced Architecture",
@@ -214,87 +197,187 @@ Errors: `400` validation · `401` `"Invalid email or password"` (the same messag
   "price": 1500.00
 }
 ```
-**201 Created**
+
+Response `201`:
+
 ```json
 {
   "success": true,
   "message": "Event created successfully",
   "data": {
-    "id": 1, "title": "TypeScript Advanced Architecture",
+    "id": 1,
+    "title": "TypeScript Advanced Architecture",
     "description": "Deep dive into enterprise TS patterns and modular design.",
-    "category": "tech", "date": "2026-12-10T10:00:00.000Z", "location": "Dhaka Tech Hub",
-    "total_seats": 50, "available_seats": 50, "price": "1500.00", "organizer_id": 1,
-    "created_at": "2026-11-15T10:30:00.000Z", "updated_at": "2026-11-15T10:30:00.000Z"
+    "category": "tech",
+    "date": "2026-12-10T10:00:00.000Z",
+    "location": "Dhaka Tech Hub",
+    "total_seats": 50,
+    "available_seats": 50,
+    "price": "1500.00",
+    "organizer_id": 1,
+    "created_at": "2026-11-15T10:30:00.000Z",
+    "updated_at": "2026-11-15T10:30:00.000Z"
   }
 }
 ```
-Errors: `400` validation · `401` missing/invalid token · `403` caller is not an organizer
 
-### 4. Get All Events — `GET /api/v1/events?search=TypeScript`
-`search` is optional and does a case-insensitive partial match (`ILIKE`) on title or description. Results are ordered newest first by `created_at`.
+`organizer_id` is taken from the token, not the body.
 
-**200 OK** returns `{ "success": true, "message": "Events retrieved successfully", "data": [ <event>, ... ] }`. An empty result returns `"data": []`.
+Errors: `400`, `401`, `403` (not an organizer)
 
-### 5. Get Single Event — `GET /api/v1/events/:id`
-**200 OK** returns the event fields plus a nested `organizer`:
+### 4. Get all events
+
+`GET /api/v1/events` or `GET /api/v1/events?search=TypeScript`
+
+`search` matches the title or description (case-insensitive). Results are sorted newest first. If nothing matches, `data` is an empty array.
+
+Response `200`:
+
+```json
+{
+  "success": true,
+  "message": "Events retrieved successfully",
+  "data": [
+    {
+      "id": 1,
+      "title": "TypeScript Advanced Architecture",
+      "description": "Deep dive into enterprise TS patterns and modular design.",
+      "category": "tech",
+      "date": "2026-12-10T10:00:00.000Z",
+      "location": "Dhaka Tech Hub",
+      "total_seats": 50,
+      "available_seats": 50,
+      "price": "1500.00",
+      "organizer_id": 1,
+      "created_at": "2026-11-15T10:30:00.000Z",
+      "updated_at": "2026-11-15T10:30:00.000Z"
+    }
+  ]
+}
+```
+
+### 5. Get single event
+
+`GET /api/v1/events/:id`
+
+Same as above, plus the organizer's details:
+
 ```json
 {
   "success": true,
   "message": "Event retrieved successfully",
   "data": {
-    "id": 1, "title": "TypeScript Advanced Architecture", "...": "...",
-    "price": "1500.00", "organizer_id": 1,
+    "id": 1,
+    "title": "TypeScript Advanced Architecture",
+    "description": "Deep dive into enterprise TS patterns and modular design.",
+    "category": "tech",
+    "date": "2026-12-10T10:00:00.000Z",
+    "location": "Dhaka Tech Hub",
+    "total_seats": 50,
+    "available_seats": 50,
+    "price": "1500.00",
+    "organizer_id": 1,
     "organizer": { "id": 1, "name": "Sarah Connor", "email": "sarah@eventhive.com" },
-    "created_at": "2026-11-15T10:30:00.000Z", "updated_at": "2026-11-15T10:30:00.000Z"
+    "created_at": "2026-11-15T10:30:00.000Z",
+    "updated_at": "2026-11-15T10:30:00.000Z"
   }
 }
 ```
-Errors: `400` invalid id · `404` event not found
 
-### 6. Update Event — `PATCH /api/v1/events/:id` 🔒 organizer (owner)
-Updatable fields: `title`, `description`, `category`, `date`, `location`, `total_seats`, `price`. At least one is required, and only the fields you send are changed.
+Errors: `400` invalid id, `404` not found
+
+### 6. Update event
+
+`PATCH /api/v1/events/:id` (only the organizer who created it)
+
+Send only the fields you want to change. Allowed fields: `title`, `description`, `category`, `date`, `location`, `total_seats`, `price`.
+
 ```json
 { "title": "TypeScript Masterclass", "total_seats": 60 }
 ```
-**Seat rule:** `sold` is the sum of `tickets_booked` over confirmed bookings. When `total_seats` is sent, `available_seats = total_seats − sold`; if that would be negative, the request fails with `400`. Without `total_seats`, `available_seats` is unchanged. A price change affects only future bookings.
 
-**200 OK** returns `"message": "Event updated successfully"` with the full updated event.
+If `total_seats` changes, available seats are recalculated as `new total - tickets already sold`. If the new total is less than the tickets sold, the request fails with `400`. Changing the price doesn't affect existing bookings.
 
-Errors: `400` validation / empty body / total_seats below tickets sold · `401` · `403` not the owner · `404` event not found
+Response `200` (no tickets sold yet):
 
-### 7. Delete Event — `DELETE /api/v1/events/:id` 🔒 organizer (owner)
-The request is rejected with `400` if the event has any **confirmed** bookings. Otherwise the event is deleted, and its cancelled bookings are removed with it (cascade).
+```json
+{
+  "success": true,
+  "message": "Event updated successfully",
+  "data": {
+    "id": 1,
+    "title": "TypeScript Masterclass",
+    "description": "Deep dive into enterprise TS patterns and modular design.",
+    "category": "tech",
+    "date": "2026-12-10T10:00:00.000Z",
+    "location": "Dhaka Tech Hub",
+    "total_seats": 60,
+    "available_seats": 60,
+    "price": "1500.00",
+    "organizer_id": 1,
+    "created_at": "2026-11-15T10:30:00.000Z",
+    "updated_at": "2026-11-15T11:00:00.000Z"
+  }
+}
+```
 
-**200 OK**
+Errors: `400` (empty body, invalid data, or seats below tickets sold), `401`, `403` not the owner, `404`
+
+### 7. Delete event
+
+`DELETE /api/v1/events/:id` (only the organizer who created it)
+
+An event can't be deleted while it has confirmed bookings.
+
+Response `200`:
+
 ```json
 { "success": true, "message": "Event deleted successfully", "data": null }
 ```
-Errors: `400` event has confirmed bookings · `401` · `403` not the owner · `404` event not found
 
-### 8. Book Tickets — `POST /api/v1/bookings` 🔒 attendee / organizer
+Errors: `400` has confirmed bookings, `401`, `403`, `404`
+
+### 8. Book tickets
+
+`POST /api/v1/bookings`
+
 ```json
 { "event_id": 1, "tickets_booked": 2 }
 ```
-Checks run in this order: event exists (`404`) → caller is not the event's organizer (`403`) → event hasn't started (`400`) → enough seats (`400`). Then `total_price = price × tickets`, `available_seats` is decremented, and the booking is saved as `confirmed`.
 
-**201 Created**
+Checks, in order:
+- the event exists (`404`)
+- you're not the organizer of this event (`403`)
+- the event date hasn't passed (`400`)
+- there are enough seats (`400`)
+
+The total price is calculated as `price × tickets`, and the available seats go down.
+
+Response `201`:
+
 ```json
 {
   "success": true,
   "message": "Tickets booked successfully",
   "data": {
-    "id": 1, "event_id": 1, "attendee_id": 2, "tickets_booked": 2,
-    "total_price": "3000.00", "status": "confirmed",
-    "created_at": "2026-11-15T11:15:00.000Z", "updated_at": "2026-11-15T11:15:00.000Z"
+    "id": 1,
+    "event_id": 1,
+    "attendee_id": 2,
+    "tickets_booked": 2,
+    "total_price": "3000.00",
+    "status": "confirmed",
+    "created_at": "2026-11-15T11:15:00.000Z",
+    "updated_at": "2026-11-15T11:15:00.000Z"
   }
 }
 ```
-Errors: `400` validation / insufficient seats / event already passed · `401` · `403` organizer booking own event · `404` event not found
 
-### 9. My Bookings — `GET /api/v1/bookings` 🔒 any user
-Returns only the caller's bookings, newest first.
+### 9. My bookings
 
-**200 OK**
+`GET /api/v1/bookings`
+
+Returns the logged in user's bookings, newest first.
+
 ```json
 {
   "success": true,
@@ -302,51 +385,71 @@ Returns only the caller's bookings, newest first.
   "data": [
     {
       "id": 1,
-      "event": { "id": 1, "title": "TypeScript Masterclass", "date": "2026-12-10T10:00:00.000Z", "location": "Dhaka Tech Hub" },
-      "tickets_booked": 2, "total_price": "3000.00", "status": "confirmed",
+      "event": {
+        "id": 1,
+        "title": "TypeScript Masterclass",
+        "date": "2026-12-10T10:00:00.000Z",
+        "location": "Dhaka Tech Hub"
+      },
+      "tickets_booked": 2,
+      "total_price": "3000.00",
+      "status": "confirmed",
       "created_at": "2026-11-15T11:15:00.000Z"
     }
   ]
 }
 ```
-Errors: `401` missing/invalid token
 
-### 10. Cancel Booking — `PATCH /api/v1/bookings/:id/cancel` 🔒 booking owner
-Checks run in this order: booking exists (`404`) → caller owns it (`403`) → not already cancelled (`409`) → event hasn't started (`400`). The status becomes `cancelled` and the seats return to the event.
+Errors: `401`
 
-**200 OK** returns `"message": "Booking cancelled successfully"` with the booking (`"status": "cancelled"`).
+### 10. Cancel booking
 
-Errors: `400` invalid id / event already passed · `401` · `403` booking belongs to another user · `404` booking not found · `409` already cancelled
+`PATCH /api/v1/bookings/:id/cancel`
 
----
+Only the user who made the booking can cancel it. The seats go back to the event.
 
-## 🚦 Status Codes
+Response `200`:
+
+```json
+{
+  "success": true,
+  "message": "Booking cancelled successfully",
+  "data": {
+    "id": 1,
+    "event_id": 1,
+    "attendee_id": 2,
+    "tickets_booked": 2,
+    "total_price": "3000.00",
+    "status": "cancelled",
+    "created_at": "2026-11-15T11:15:00.000Z",
+    "updated_at": "2026-11-15T12:00:00.000Z"
+  }
+}
+```
+
+Errors: `400` invalid id or event already passed, `401`, `403` not your booking, `404` not found, `409` already cancelled
+
+## Status codes
 
 | Code | When |
 |---|---|
-| 200 | Successful GET / PATCH / DELETE |
-| 201 | Resource created |
-| 400 | Validation failure, invalid id, malformed JSON, insufficient seats, past event, `total_seats` below tickets sold, delete blocked by confirmed bookings |
-| 401 | Missing, malformed, expired or invalid token; wrong login credentials |
-| 403 | Wrong role, not the owner, organizer booking own event |
-| 404 | Event or booking not found, unknown route |
-| 409 | Email already registered, booking already cancelled |
-| 500 | Unexpected server error (details are logged, never returned) |
+| 200 | Success |
+| 201 | Created |
+| 400 | Bad input or a business rule failed |
+| 401 | Not logged in / bad token |
+| 403 | Not allowed |
+| 404 | Not found |
+| 409 | Duplicate email or already cancelled |
+| 500 | Server error |
+
+## Deployment
+
+- The database is on NeonDB. I created a project and used its connection string as `DATABASE_URL`.
+- The API is on Render as a web service:
+  - Build command: `npm install && npm run build`
+  - Start command: `npm start`
+  - Environment variables: the same ones as `.env`
 
 ---
 
-## ⚗️ Project SENKU — the signature
-
-A small personal layer that never touches the graded response bodies:
-
-- **Boot banner.** The server prints a SENKU box with its version and port on startup.
-- **Lab logger.** Every request is logged as `⚗️ [SENKU <time>] METHOD /path → status (ms)`.
-- **Signature header.** Every response carries `X-Crafted-By: Prohor | Project SENKU`.
-- **Named internals.** The `senku_touch_updated_at()` trigger and the `src/utils/senku.ts` module.
-- **File headers.** Each source file opens with a `⚗️ Project SENKU` line describing its role.
-
-*"Science is about building things one step at a time, and so is this API."*
-
----
-
-**Author:** Md. Sybeen Abrar Prohor · BRAC University CSE · License: MIT
+Md. Sybeen Abrar Prohor
